@@ -1,0 +1,18 @@
+[project]
+name = "ci-review"
+version = "0.1.0"
+description = "Claude Code in CI/CD: automated PR review, test generation and PR feedback with false-positive controls"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+ci-review = "ci_review.__main__:main"
+
+[tool.setuptools]
+packages = ["ci_review"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
