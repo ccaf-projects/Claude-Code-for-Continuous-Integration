@@ -10,7 +10,7 @@ Python package `ci_review` that runs Claude Code headless (`claude -p`) in CI fo
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
-pytest                                   # 55 tests, no API calls, ~2s
+pytest                                   # 57 tests, no API calls, ~2s
 pytest tests/test_ci_review.py::test_review_end_to_end   # one test
 pytest -k filter_drops                   # by keyword
 python -m ci_review review --base main --fail-on never   # live: needs `claude` on PATH + ANTHROPIC_API_KEY, ~$0.1/run
@@ -32,6 +32,7 @@ Flow for `review`: `git diff base...HEAD` → `prompts.review_user_prompt` → `
 - `claude_runner.build_argv` locks the CLI down (`--strict-mcp-config`, `--setting-sources ""`, `--tools`, `dontAsk`, turn and budget caps). `test_argv_locks_down_cli` guards this. Results come back in the `structured_output` key.
 - `run_claude(executor=...)` is the test seam. Tests pass a fake executor that returns CLI-shaped JSON (see `fake_executor` in the tests).
 - Fingerprints (`filters.fingerprint`) leave out the line number so they survive code moving. They are embedded as `<!-- ci-review:fp=... -->` in comments and read back from earlier PR comments for de-duplication.
+- `testgen` gets the same guidelines as the reviewer (`load_guidelines` concatenates every guideline file) plus the existing tests and conftest fixtures (`load_existing_tests`), so it can reuse fixtures and avoid duplicate coverage.
 - `testgen` never trusts the model's test results: it diffs `git status` before and after for scope, then re-runs pytest (junit XML) and reconciles against the claims.
 - PR content is untrusted. Keep it inside the XML-fenced sections of the user prompt, and in the workflow pass it through `env:`, never inline `${{ }}` in `run:`.
 - Confidence floors are per severity (`DEFAULT_MIN_CONFIDENCE`: critical 0.75 < major 0.80 < minor 0.90). `--min-confidence` can only raise them. Real findings land near these floors (a live run scored a real bug 0.75 on one run and 0.80 on the next), so change them from `audit.json` evidence, not by feel.

@@ -36,12 +36,43 @@ def git_diff(repo: Path, base: str, excludes: list[str]) -> str:
 
 
 def load_guidelines(repo: Path, explicit: str | None) -> str:
+    """Team rules for the model. Every guideline file found is used, not just the first:
+    REVIEW.md tends to hold review rules and CLAUDE.md testing standards."""
     candidates = [explicit] if explicit else list(GUIDELINE_FILES)
-    for c in candidates:
-        p = repo / c
-        if p.is_file():
-            return p.read_text(encoding="utf-8", errors="replace")[:20_000]
-    return ""
+    parts = [f"## {c}\n{(repo / c).read_text(encoding='utf-8', errors='replace')}"
+             for c in candidates if (repo / c).is_file()]
+    return "\n\n".join(parts)[:20_000]
+
+
+def _is_test_file(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py")
+                                     or name == "conftest.py")
+
+
+def load_existing_tests(repo: Path, test_dir: str, max_chars: int = 30_000) -> str:
+    """Existing tests and conftest fixtures, so generation can reuse fixtures and skip
+    scenarios already covered. Files past the size cap are listed by path for the model
+    to Read. The generated-test dir is left out: earlier output isn't the project's tests."""
+    files = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=repo, capture_output=True, text=True, check=True,
+    ).stdout.splitlines()
+    gen = test_dir.strip("/") + "/"
+    # conftest.py first: its fixtures matter more than any single test file.
+    paths = sorted({f for f in files if _is_test_file(f) and not f.startswith(gen)},
+                   key=lambda f: (not f.endswith("conftest.py"), f))
+    inlined, listed, used = [], [], 0
+    for f in paths:
+        text = (repo / f).read_text(encoding="utf-8", errors="replace")
+        if used + len(text) <= max_chars:
+            inlined.append(f"### {f}\n{text}")
+            used += len(text)
+        else:
+            listed.append(f"- {f}")
+    if listed:
+        inlined.append("### Not shown (Read these if they cover the changed code)\n" + "\n".join(listed))
+    return "\n\n".join(inlined)
 
 
 def _read_opt(path: str | None) -> str:
@@ -126,7 +157,9 @@ def cmd_tests(a: argparse.Namespace, executor=None) -> int:
     before = snapshot_tree(repo, skip)
     result = run_claude(
         prompts.testgen_user_prompt(diff_text[: a.max_diff_chars], out_dir=a.test_dir,
-                                    pr_body=_read_opt(a.pr_body_file)),
+                                    pr_body=_read_opt(a.pr_body_file),
+                                    guidelines=load_guidelines(repo, a.guidelines),
+                                    existing_tests=load_existing_tests(repo, a.test_dir)),
         cwd=str(repo), executor=executor,
         system_prompt=prompts.TESTGEN_SYSTEM, schema=TESTGEN_SCHEMA,
         tools=TESTGEN_TOOLS, allowed_tools=TESTGEN_ALLOWED,
@@ -181,11 +214,12 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--exclude", nargs="*", default=DEFAULT_EXCLUDES)
         sp.add_argument("--pr-body-file")
         sp.add_argument("--commit-sha")
+        sp.add_argument("--guidelines",
+                        help="file with team rules (default: REVIEW.md, .github/REVIEW.md and CLAUDE.md)")
 
     r = sub.add_parser("review", help="review the PR diff")
     common(r)
     r.add_argument("--pr-title", default="")
-    r.add_argument("--guidelines", help="file with team review rules (default: REVIEW.md or CLAUDE.md)")
     r.add_argument("--previous-comments", help="text of existing PR comments, for de-duplication")
     r.add_argument("--fail-on", choices=["critical", "major", "minor", "never"], default="critical")
     r.add_argument("--min-confidence", type=float, help="raise the confidence floor for every severity")

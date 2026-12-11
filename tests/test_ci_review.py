@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ci_review.__main__ import build_parser, cmd_review, cmd_tests, main
+from ci_review.__main__ import build_parser, cmd_review, cmd_tests, load_guidelines, main
 from ci_review.claude_runner import ClaudeRunError, build_argv, parse_output
 from ci_review.diffparse import parse_diff
 from ci_review.filters import FilterConfig, filter_findings, fingerprint, kept
@@ -604,3 +604,30 @@ def test_regression_footer_counts_only_quality_drops(repo, tmp_path):
     assert "1 other model findings were filtered out" in md
     assert "lower-confidence or out-of-scope" not in md
     assert "Reported earlier and still present" in md
+
+
+# --- test generation gets project context ----------------------------------------
+
+def test_load_guidelines_reads_every_guideline_file(repo):
+    (repo / "REVIEW.md").write_text("Review rule.")
+    (repo / "CLAUDE.md").write_text("Testing standard.")
+    g = load_guidelines(repo, None)
+    assert "Review rule." in g and "Testing standard." in g
+
+
+def test_tests_prompt_carries_guidelines_and_existing_tests(repo, tmp_path):
+    """Test generation sees CLAUDE.md, existing tests and fixtures, but not its own output dir."""
+    (repo / "CLAUDE.md").write_text("Use the `cart` fixture for pricing tests.")
+    (repo / "tests").mkdir()
+    (repo / "tests" / "conftest.py").write_text("import pytest\n\n@pytest.fixture\ndef cart():\n    return []\n")
+    (repo / "tests" / "test_pricing.py").write_text("def test_no_discount():\n    assert True\n")
+    (repo / "tests" / "generated").mkdir()
+    (repo / "tests" / "generated" / "test_old_gen.py").write_text("def test_stale():\n    pass\n")
+    rec = {}
+    cmd_tests(scope_args(repo, tmp_path), executor=fake_executor({"tests": [], "notes": ""}, record=rec))
+    prompt = rec["stdin"]
+    assert "Use the `cart` fixture" in prompt
+    assert "<existing_tests>" in prompt
+    assert "tests/test_pricing.py" in prompt and "def test_no_discount" in prompt
+    assert "tests/conftest.py" in prompt and "def cart" in prompt
+    assert "test_old_gen.py" not in prompt
