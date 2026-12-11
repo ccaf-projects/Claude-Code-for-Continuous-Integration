@@ -12,6 +12,7 @@ Checks, in order:
   scenario    - major/critical findings need a substantive failure scenario
   confidence  - at or above the threshold for its severity
   hedging     - titles with "consider"/"might"/"could potentially" are suggestions, not defects
+  fix         - the suggested fix must name a concrete change ("Add validation." is not one)
   duplicate   - same finding twice in this run, or already reported on an earlier run
   cap         - at most N findings, keeping the most severe and confident
 
@@ -40,6 +41,19 @@ _HEDGE = re.compile(
     re.I,
 )
 
+# A fix the author can't act on without redoing the analysis: hedged, or a bare
+# generic phrase that names no change ("Add validation.", "Improve error handling").
+_VAGUE_FIX = re.compile(
+    r"^\s*(?:"
+    r"(?:consider|maybe|perhaps|you (?:might|may|could|should consider))\b.*"
+    r"|(?:add|improve|handle|fix|use|review|check|ensure)"
+    r"(?: (?:proper|better|more|some|appropriate|the))?"
+    r" ?(?:validation|input validation|error handling|errors?|checks?|tests?|bounds checking|it|this|the (?:bug|issue|error))?"
+    r"\.?\s*$"
+    r")",
+    re.I | re.S,
+)
+
 
 @dataclass
 class FilterConfig:
@@ -49,6 +63,7 @@ class FilterConfig:
     max_findings: int = 10
     allowed_categories: tuple[str, ...] = CATEGORIES
     min_scenario_chars: int = 25
+    min_fix_chars: int = 15
 
 
 @dataclass
@@ -141,6 +156,8 @@ def filter_findings(
             drop(f, f"confidence: {f['confidence']:.2f} < {cfg.min_confidence[sev]:.2f} for {sev}")
         elif _HEDGE.search(f["title"]):
             drop(f, "hedging: phrased as a suggestion, not a defect")
+        elif len(f["suggested_fix"].strip()) < cfg.min_fix_chars or _VAGUE_FIX.match(f["suggested_fix"]):
+            drop(f, "fix: suggested fix names no concrete change")
         else:
             fp = fingerprint(f)
             if fp in prev:

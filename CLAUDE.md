@@ -10,7 +10,7 @@ Python package `ci_review` that runs Claude Code headless (`claude -p`) in CI fo
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
-pytest                                   # 57 tests, no API calls, ~2s
+pytest                                   # 63 tests, no API calls, ~2s
 pytest tests/test_ci_review.py::test_review_end_to_end   # one test
 pytest -k filter_drops                   # by keyword
 python -m ci_review review --base main --fail-on never   # live: needs `claude` on PATH + ANTHROPIC_API_KEY, ~$0.1/run

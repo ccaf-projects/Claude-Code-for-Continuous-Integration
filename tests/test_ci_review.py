@@ -141,6 +141,10 @@ def test_good_finding_is_kept(repo, diff_text):
     ({"failure_scenario": "could break"}, "scenario"),
     ({"category": "style"}, "category"),
     ({"title": "Consider validating pct"}, "hedging"),
+    ({"suggested_fix": "Add validation."}, "fix"),                   # names no change
+    ({"suggested_fix": "Add proper error handling"}, "fix"),
+    ({"suggested_fix": "Consider checking pct before using it."}, "fix"),
+    ({"suggested_fix": "Fix it."}, "fix"),
     ({"line": "2"}, "schema"),
 ])
 def test_filter_drops_with_reason(repo, diff_text, over, reason):
@@ -631,3 +635,18 @@ def test_tests_prompt_carries_guidelines_and_existing_tests(repo, tmp_path):
     assert "tests/test_pricing.py" in prompt and "def test_no_discount" in prompt
     assert "tests/conftest.py" in prompt and "def cart" in prompt
     assert "test_old_gen.py" not in prompt
+
+
+def test_short_but_specific_fix_is_kept(repo, diff_text):
+    [d] = run_filter(repo, diff_text, [finding(suggested_fix="if not 0 <= pct <= 100: raise ValueError")])
+    assert d.kept, d.reason
+
+
+def test_review_prompt_defines_categories_severity_and_actionability():
+    """Guards the prompt sections that keep findings actionable and low-noise."""
+    from ci_review.prompts import REVIEW_SYSTEM
+    from ci_review.schemas import CATEGORIES
+    for c in CATEGORIES:
+        assert f"- `{c}`" in REVIEW_SYSTEM, c
+    for section in ("## Categories", "## Severity", "## Actionable findings", "## Example: dismiss"):
+        assert section in REVIEW_SYSTEM, section

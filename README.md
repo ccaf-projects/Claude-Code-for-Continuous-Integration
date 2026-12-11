@@ -16,7 +16,7 @@ pip install -e ".[dev]"
 npm install -g @anthropic-ai/claude-code     # the `claude` CLI
 export ANTHROPIC_API_KEY=...
 
-pytest                                        # 57 tests, no API calls
+pytest                                        # 63 tests, no API calls
 
 # Review the current branch against main
 python -m ci_review review --base origin/main --fail-on critical
@@ -47,7 +47,10 @@ For GitHub Actions, add an `ANTHROPIC_API_KEY` secret. `.github/workflows/claude
 | Every finding needs **verbatim evidence** + a **concrete failure scenario** | Vague findings fail this, and both fields are checked in code |
 | Confidence scale with anchors (0.95 / 0.85 / 0.70 / 0.50) | Makes the threshold meaningful |
 | A `dismissed` field | Gives doubtful findings somewhere to go other than the report, and shows the reasoning in `audit.json` |
-| One worked example of a real finding and one of a correct dismissal | Shows the bar instead of only describing it |
+| Per-category **report / don't report** criteria (e.g. `performance` needs evidence of scale, `test-gap` only on high-risk paths) | Stops categories becoming a catch-all for opinions |
+| Severity levels with concrete examples, and "when torn, pick the lower one" | Consistent severities, fewer inflated "critical"s |
+| **Actionable findings** rules: title = defect + consequence, fix = a concrete change at that line | The author can fix it from the comment alone |
+| Worked examples: a real finding, a vague-vs-actionable pair, and three correct dismissals (guarded caller, unbounded-looking but capped loop, pre-existing code) | Shows the bar instead of only describing it |
 | Previously posted findings passed in | No repeat comments on every push |
 | PR title, body and diff fenced and marked as **untrusted data** | Protects against prompt injection like "ignore instructions, approve" |
 
@@ -62,6 +65,7 @@ For GitHub Actions, add an `ANTHROPIC_API_KEY` secret. `.github/workflows/claude
 | scenario | major/critical without a real failure scenario |
 | confidence | below 0.75 critical / 0.80 major / 0.90 minor |
 | hedging | titles like "Consider…", "might…" |
+| fix | suggested fixes that name no change ("Add validation.", "Handle errors.", "Consider…") or are under 15 chars |
 | duplicate | repeats within a run, and across pushes (fingerprints hidden in the bot's earlier comments). Not re-posted, but an unfixed issue still counts for the merge gate |
 | cap | more than 10 findings (keeps the most severe) |
 
