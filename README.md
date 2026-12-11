@@ -16,7 +16,7 @@ pip install -e ".[dev]"
 npm install -g @anthropic-ai/claude-code     # the `claude` CLI
 export ANTHROPIC_API_KEY=...
 
-pytest                                        # 55 tests, no API calls
+pytest                                        # 57 tests, no API calls
 
 # Review the current branch against main
 python -m ci_review review --base origin/main --fail-on critical
@@ -69,6 +69,7 @@ For GitHub Actions, add an `ANTHROPIC_API_KEY` secret. `.github/workflows/claude
 
 - Claude Code writes tests **only** in `--test-dir`. Any file created, changed or deleted elsewhere (gitignored paths like `.venv/` included, checked again after the generated tests run) fails the job (exit 2).
 - `Bash` is auto-allowed only for `pytest`. Any other command is denied (`--permission-mode dontAsk`).
+- The prompt carries the project's existing tests and `conftest.py` fixtures (inlined up to 30k chars, the rest listed by path), so generated tests reuse fixtures and skip scenarios already covered. `--test-dir` is left out of that list.
 - ci-review **re-runs pytest itself**. A test reported as `passing` must pass, and a `suspected_bug` test must `xfail(strict=True)`. Anything else is discarded as unreliable.
 
 ### 4. CLI lockdown (`ci_review/claude_runner.py`)
@@ -90,7 +91,7 @@ Start strict, then loosen. Read `audit.json` across a few dozen PRs:
 - Many good findings dropped for `confidence` → lower that severity's threshold (`DEFAULT_MIN_CONFIDENCE`).
 - Kept findings that engineers dismiss → add the pattern to the prompt's *Do NOT report* list, or to the team's `REVIEW.md`.
 
-Team rules go in `REVIEW.md` (or `CLAUDE.md`) at the repo root. They are passed to the reviewer as guidelines.
+Team rules go in `REVIEW.md`, `.github/REVIEW.md` and/or `CLAUDE.md` at the repo root. Every one found is passed to both the reviewer and test generation as guidelines, so put testing standards and available fixtures in `CLAUDE.md`. (The CLI runs with `--setting-sources ""`, so Claude Code does not load `CLAUDE.md` itself: ci-review passes it in.)
 
 ## Live check
 
